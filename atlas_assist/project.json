@@ -1,0 +1,10 @@
+{
+  "project": "atlas-reweave",
+  "sources": [
+    "README.md",
+    "docs/ARCHITECTURE.md",
+    "docs/VERIFICATION.md",
+    "docs/MCP.md"
+  ],
+  "sample_query": "dependency acceptance"
+}
