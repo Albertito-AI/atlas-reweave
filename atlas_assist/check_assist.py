@@ -109,3 +109,36 @@ class InterfaceChecks(unittest.TestCase):
         self.assertEqual(first["error"]["code"], -32700)
         self.assertEqual(second["error"]["code"], -32600)
         self.assertEqual(last["result"]["tools"], a.describe())
+
+    def test_request_resource_limits(self):
+        self.assertEqual(a.parse(b"9" * 128), 10**128 - 1)
+        self.assertIsInstance(a.parse(b"[" * 32 + b"]" * 32), list)
+        for raw in (b"-" + b"9" * 129, b"[" * 33 + b"]" * 33):
+            with self.assertRaises(ValueError):
+                a.parse(raw)
+
+    def test_sparse_search_preserves_ties_and_document_frequency(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "guide"
+            path.write_bytes(b"beta x\n\nother text\n\nbeta x\n")
+            result = a.search("beta absent", 1, root=path.parent, sources=[path.name])
+            self.assertEqual(result["unmatched_terms"], ["absent"])
+            self.assertEqual(len(result["matches"]), 1)
+            hit = result["matches"][0]
+            self.assertEqual((hit["first_line"], hit["score"]), (1, 0.47))
+            path.write_bytes(b"other text")
+            changed = a.search("beta", root=path.parent, sources=[path.name])
+            self.assertEqual(changed["matches"], [])
+            self.assertEqual(changed["unmatched_terms"], ["beta"])
+
+    def test_bad_notification_cannot_complete_initialisation(self):
+        server = a.Server()
+        hello = request("initialize", {"protocolVersion": a.LEGACY}, False)
+        server.reply(hello)
+        malformed = {
+            "jsonrpc": "2.0",
+            "method": "notifications/initialized",
+            "params": [],
+        }
+        self.assertIsNone(server.reply(malformed))
+        self.assertIn("error", server.reply(request("tools/list", modern=False)))
