@@ -69,7 +69,11 @@ Only the declared `effect="pure"` category is admitted in this version.
 Before calling a producer, the Store atomically reserves an attempt and charges
 the durable producer-call budget. Completed generation and the attempt's
 completion status are committed together with SQLite `synchronous=FULL`.
-Verification runs after that commit.
+Verification runs after that commit. At opening and during budget reconciliation,
+the Store checks that each completed attempt has an immutable output and each
+output has at least one completed attempt for its key. Multiple reservations
+can finish with the same output. They still count as separate calls. A mismatch
+stops reconciliation without deleting or reconstructing the evidence.
 
 If the process exits inside the verifier, its output already exists and can be
 rechecked after reopening. If it exits before the output commit, the next owner

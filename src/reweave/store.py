@@ -315,6 +315,7 @@ class Store:
         if type(calls) is not int or calls < 0:
             raise StoreCorrupt("Invalid durable producer counter")
         counts = {status: 0 for status in ("running", "completed", "failed", "interrupted")}
+        completed_keys: set[str] = set()
         for row in db.execute("SELECT * FROM attempts"):
             if type(row["attempt_id"]) is not str or _ATTEMPT.fullmatch(row["attempt_id"]) is None:
                 raise StoreCorrupt("Invalid attempt identity")
@@ -333,16 +334,22 @@ class Store:
                 raise StoreCorrupt("Invalid attempt error record")
             if status in ("running", "completed") and error is not None:
                 raise StoreCorrupt("A running or successful attempt cannot contain a failure")
+            if status == "completed":
+                completed_keys.add(row["work_key"])
             counts[status] += 1
         if sum(counts.values()) != calls:
             raise StoreCorrupt("Durable producer counter does not match attempt history")
-        if db.execute(
-            "SELECT 1 FROM attempts a LEFT JOIN works w ON a.work_key=w.work_key "
-            "WHERE a.status='completed' AND w.work_key IS NULL LIMIT 1"
-        ).fetchone():
+        # Duplicate reservations may finish with the same immutable output.
+        # Compare identities in both directions, independently of call counts.
+        work_count = len(completed_keys)
+        for row in db.execute("SELECT work_key FROM works"):
+            if row[0] not in completed_keys:
+                raise StoreCorrupt("Immutable work is missing a completed attempt")
+            completed_keys.remove(row[0])
+        if completed_keys:
             raise StoreCorrupt("Completed attempt is missing immutable work")
         return {
-            "works": db.execute("SELECT count(*) FROM works").fetchone()[0],
+            "works": work_count,
             "judgements": db.execute("SELECT count(*) FROM judgements").fetchone()[0],
             "attempts_total": calls,
             "attempts_running": counts["running"],
