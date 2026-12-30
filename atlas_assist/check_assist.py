@@ -53,6 +53,72 @@ class InterfaceChecks(unittest.TestCase):
             lines = raw.decode().split("\n")[row["first_line"] - 1:row["last_line"]]
             self.assertIn(row["excerpt"], "\n".join(lines).replace("\r", ""))
 
+    def test_search_reuses_only_numeric_positions_after_revalidation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "guide"
+            path.write_bytes(b"alpha test\n\nalpha again")
+            args = {"root": root, "sources": ["guide"]}
+            expected = a.search("alpha secretquery", **args)
+            hit = a.search("alpha secretquery", **args)
+            self.assertEqual(hit, expected)
+            hit["matches"][0]["matched"].clear()
+            hit["unmatched_terms"].clear()
+            self.assertEqual(a.search("alpha secretquery", **args), expected)
+            key, positions = a._last_search
+            self.assertEqual(len(key), 32)
+            self.assertNotIn("secretquery", repr(positions))
+            self.assertNotIn("alpha", repr(positions))
+            self.assertEqual(len(a.search("alpha", 1, **args)["matches"]), 1)
+            self.assertEqual(len(a.search("alpha", 2, **args)["matches"]), 2)
+            path.write_bytes(b"omega test\n\nomega again")
+            self.assertFalse(a.search("alpha", 2, **args)["matches"])
+            self.assertEqual(len(a.search("omega", 2, **args)["matches"]), 2)
+            for bad in (b"\xff", b"omega\x00", b"x" * 262145):
+                path.write_bytes(bad)
+                self.assertEqual(a.search("omega", 2, **args)["unavailable"], ["guide"])
+
+    def test_cache_respects_changed_order_and_chunk_boundaries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            chunk = "topic " + "é" * 843 + "\r"
+            for name in ("left", "right"):
+                (root / name).write_bytes((chunk + "topic\r\n").encode("utf-8"))
+            for names in (["left", "right"], ["right", "left"]):
+                for _ in range(2):
+                    hits = a.search("topic", 4, root=root, sources=names)["matches"]
+                    self.assertEqual([h["path"] for h in hits if h["excerpt"] == chunk], names)
+
+    def test_cached_path_replaced_by_link_is_unavailable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "guide"
+            path.write_text("topic", encoding="utf-8")
+            args = {"root": root, "sources": ["guide"]}
+            self.assertTrue(a.search("topic", **args)["matches"])
+            path.rename(root / "other")
+            try:
+                path.symlink_to(root / "other")
+            except OSError:
+                self.skipTest("Symlink creation is unavailable")
+            result = a.search("topic", **args)
+            self.assertEqual(result["unavailable"], ["guide"])
+            self.assertFalse(result["matches"])
+
+    def test_cached_segments_and_stable_ties_in_dense_results(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "guide"
+            args = {"root": root, "sources": ["guide"]}
+            path.write_bytes(b"x" * 850 + b"topic\r\n\nfirst\r\nsecond\r\n")
+            for _ in range(2):
+                hits = a.search("topic first", **args)["matches"]
+                self.assertEqual([h["excerpt"] for h in hits], ["topic", "first\nsecond"])
+            path.write_bytes(b"topic\n\n" * 1030)
+            for _ in range(2):
+                hits = a.search("topic", 3, **args)["matches"]
+                self.assertEqual([h["first_line"] for h in hits], [1, 3, 5])
+
     def test_missing_and_unlisted_sources(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
