@@ -1,6 +1,6 @@
 # Atlas Reweave MCP bundle
 
-This is the local **0.1.0-alpha.1** bundle of Atlas Reweave source **0.1.0a1**,
+This is the local **0.1.0-alpha.2** bundle of Atlas Reweave source **0.1.0a1**,
 by Albert Tan Sin Hon and contributors. The original code remains MIT licensed.
 
 The four tools list stages, run a registered stage, recheck work and inspect
@@ -10,8 +10,9 @@ evaluation alpha, with no hosted service, model account or API key requirement.
 
 ## Install a published bundle
 
-Use the release asset and SHA-256 checksum from the
-[versioned GitHub release](https://github.com/Albertito-AI/atlas-reweave/releases/tag/mcp-v0.1.0-alpha.1).
+Find the tag `mcp-v0.1.0-alpha.2` on the
+[GitHub releases page](https://github.com/Albertito-AI/atlas-reweave/releases).
+Only install the matching asset after verifying its SHA-256 checksum.
 Confirm the official Registry record for
 `io.github.Albertito-AI/atlas-reweave` before relying on directory metadata.
 A committed release request alone does not establish successful publication.

@@ -338,6 +338,22 @@ class StoreTests(unittest.TestCase):
                 with self.subTest(corrupt=corrupt), self.assertRaises(StoreCorrupt):
                     store.get_work(record["work_key"])
 
+    def test_completed_keys_must_cover_every_immutable_work(self):
+        first, second = work(1), work(2)
+        with Store(self.path, self.limits) as store:
+            persist(store, first)
+            attempt = persist(store, second)
+        # Both attempts still point to existing work and the count is unchanged.
+        # The second output has lost its own record of successful production.
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("UPDATE attempts SET work_key=? WHERE attempt_id=?",
+                       (first["work_key"], attempt))
+        with self.assertRaisesRegex(StoreCorrupt, "missing a completed attempt"):
+            Store(self.path, self.limits)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM works").fetchone()[0], 2)
+            self.assertEqual(db.execute("SELECT producer_calls FROM state").fetchone()[0], 2)
+
     def test_attempt_history_deletion_cannot_reset_durable_counter(self):
         with Store(self.path, self.limits) as store:
             store.finish_attempt(store.reserve_attempt(work()["work_key"]), error="Fixture failure")
