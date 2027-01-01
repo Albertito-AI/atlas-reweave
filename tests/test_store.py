@@ -438,9 +438,15 @@ else:
             )
             self.assertEqual(result.stdout.strip(), "busy")
             alias = self.path.parent / "alias.sqlite3"
-            alias.symlink_to(self.path)
-            with self.assertRaises(StoreBusy):
-                Store(alias, self.limits)
+            with self.subTest("canonical symlink alias"):
+                try:
+                    alias.symlink_to(self.path)
+                except OSError as error:
+                    if getattr(error, "winerror", None) != 1314:
+                        raise
+                    self.skipTest("Windows did not grant symlink creation privilege")
+                with self.assertRaises(StoreBusy):
+                    Store(alias, self.limits)
             again = subprocess.run(
                 [sys.executable, "-c", code, str(self.path)], env=self._environment(),
                 cwd=self.temp.name, capture_output=True, text=True, timeout=15, check=True,
